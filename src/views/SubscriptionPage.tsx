@@ -202,7 +202,8 @@ const SubscriptionPage = () => {
         console.log("[SubscriptionPage] Live mode key detected. Launching real Razorpay popup...");
         
         const options: any = {
-          key: keyId,
+          // Server returns the key set in Admin → Settings → Payment Gateway.
+          key: orderData.key_id || keyId,
           amount: orderData.amount,
           currency: orderData.currency,
           name: "AarikaAI",

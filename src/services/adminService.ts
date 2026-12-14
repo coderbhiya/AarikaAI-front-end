@@ -177,3 +177,23 @@ export const updateSystemSettings = async (settings: any) => {
   const response = await adminAxios.put("/settings", { settings });
   return response.data;
 };
+
+export type PaymentSettings = {
+  enabled: boolean;
+  keyId: string;
+  mode: "live" | "test" | null;
+  hasSecret: boolean;
+  secretLast4: string | null;
+  source: "admin" | "env";
+};
+
+export const getPaymentSettings = async (): Promise<PaymentSettings> => {
+  const response = await adminAxios.get("/payment-settings");
+  return response.data.settings;
+};
+
+/** Leave keySecret empty to keep the saved one. */
+export const updatePaymentSettings = async (body: { enabled: boolean; keyId: string; keySecret?: string }): Promise<PaymentSettings> => {
+  const response = await adminAxios.put("/payment-settings", body);
+  return response.data.settings;
+};

@@ -56,6 +56,7 @@ import ArchitectureGuide from "./ArchitectureGuide";
 import MarketingCenter from "@/app/admin/marketing/page";
 import TokenUsageTab from "./TokenUsageTab";
 import ProductMetricsTab from "./ProductMetricsTab";
+import PaymentGatewaySettings from "./PaymentGatewaySettings";
 import { Activity } from "lucide-react";
 import UserTokenAnalytics from "./UserTokenAnalytics";
 
@@ -1756,6 +1757,8 @@ export default function AdminPanel() {
                   </div>
                 </form>
               )}
+
+              <PaymentGatewaySettings />
             </div>
           )}
           {/* TAB 7: MARKETING CENTER */}
