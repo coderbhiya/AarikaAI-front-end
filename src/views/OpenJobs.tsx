@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PublicPage, SectionLabel, serif } from "@/components/landing/Site";
 import { useToast } from "@/hooks/use-toast";
+import { authPathFor } from "@/lib/returnTo";
 
 const OpenJobs = () => {
   const { isAuthenticated, loading: authLoading } = useAuth();
@@ -44,11 +45,13 @@ const OpenJobs = () => {
 
 
 
-  const fetchJobs = async (initial = false) => {
+  // Filters and page are passed in: state set just before a call isn't visible to it yet.
+  const latestRequest = useRef(0);
+  const fetchJobs = async (page: number, { search, location, employmentType } = filters) => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
-      const { search, location, employmentType } = filters;
-      const { page, limit } = pagination;
+      const { limit } = pagination;
 
       const response = await axiosInstance.get("/open-jobs", {
         params: {
@@ -60,12 +63,14 @@ const OpenJobs = () => {
         },
       });
 
+      if (request !== latestRequest.current) return; // a newer search is running
       // A failed or non-JSON response used to crash the page; treat it as "no jobs".
       const data = response.data && typeof response.data === "object" ? response.data : {};
       setJobs(Array.isArray(data.jobs) ? data.jobs : []);
       if (data.eligibility) setEligibility(data.eligibility);
       setPagination({
-        ...pagination,
+        page,
+        limit,
         total: data.pagination?.total ?? 0,
         totalPages: data.pagination?.totalPages ?? 0,
       });
@@ -81,6 +86,7 @@ const OpenJobs = () => {
 
       setError(null);
     } catch (err: any) {
+      if (request !== latestRequest.current) return;
       console.error("Error fetching jobs:", err);
       setError(
         err.response?.data?.message ||
@@ -88,18 +94,20 @@ const OpenJobs = () => {
         "Failed to load jobs. Please try again later."
       );
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   };
 
+  const jobPath = (job: any) => `/job/detail/?id=${job.id}&source=public`;
+
   const handleApplyClick = async (e: React.MouseEvent, job: any) => {
     e.stopPropagation(); // Prevent card click
-    if (!job?.link) return;
-    
+    // New visitors create an account first, then land back on this job.
     if (!isAuthenticated) {
-      navigate.push("/login");
+      navigate.push(authPathFor("/register", jobPath(job)));
       return;
     }
+    if (!job?.link) return;
 
     setApplyingJobId(job.id);
     try {
@@ -121,12 +129,8 @@ const OpenJobs = () => {
   };
 
   useEffect(() => {
-    fetchJobs(true);
+    fetchJobs(1);
   }, []);
-
-  useEffect(() => {
-    if (pagination.page !== 1) fetchJobs();
-  }, [pagination.page]);
 
   if (authLoading || isAuthenticated) {
     return (
@@ -146,28 +150,23 @@ const OpenJobs = () => {
 
   const applyFilters = (e: any) => {
     if (e) e.preventDefault();
-    setPagination((prev) => ({ ...prev, page: 1 }));
-    fetchJobs();
+    fetchJobs(1);
   };
 
   const resetFilters = () => {
-    setFilters({
-      search: "",
-      location: "",
-      employmentType: "",
-    });
-    setPagination((prev) => ({ ...prev, page: 1 }));
-    fetchJobs();
+    const cleared = { search: "", location: "", employmentType: "" };
+    setFilters(cleared);
+    fetchJobs(1, cleared);
   };
 
   const changePage = (newPage: number) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
-      setPagination((prev) => ({ ...prev, page: newPage }));
+      fetchJobs(newPage);
     }
   };
 
   const handleJobClick = (job: any) => {
-    navigate.push(`/job/detail/?id=${job.id}`);
+    navigate.push(isAuthenticated ? jobPath(job) : authPathFor("/register", jobPath(job)));
   };
 
   const formatDate = (dateString: string) => {
@@ -296,7 +295,7 @@ const OpenJobs = () => {
                 </div>
                 <div className="mt-auto flex items-center justify-between border-t border-black/[0.06] pt-4">
                   <span className="inline-flex items-center gap-1.5 text-[13px] text-[#77756e]">
-                    <Clock size={13} aria-hidden /> {formatDate(job.postedDate)}
+                    <Clock size={13} aria-hidden /> {formatDate(job.postedDate || job.postedAt)}
                   </span>
                   <button
                     onClick={(e) => handleApplyClick(e, job)}

@@ -249,7 +249,7 @@ export const ForgotPasswordPage: React.FC = () => {
 
           <div className="text-center mt-12">
             <p className="text-[13px] text-gray-400 font-medium tracking-tight">
-              Need more help? <a href="mailto:support@aarika.ai" className="text-primary font-bold hover:underline ml-1">Contact Support</a>
+              Need more help? <a href="mailto:dave@senseforge.in" className="text-primary font-bold hover:underline ml-1">Contact Support</a>
             </p>
           </div>
           </div>

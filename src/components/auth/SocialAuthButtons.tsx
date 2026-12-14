@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import axiosInstance from "@/lib/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { auth } from "@/lib/auth";
+import { afterSignInPath } from "@/lib/returnTo";
 
 /**
  * Google + LinkedIn buttons. The backend creates the account on first use
@@ -23,7 +24,7 @@ export const SocialAuthButtons: React.FC<{ isSignup?: boolean }> = ({ isSignup =
     (user: any, token: string, description: string) => {
       login(user, token);
       if (isSignup) localStorage.setItem("isNewSignup", "true");
-      navigate.replace("/chat");
+      navigate.replace(afterSignInPath());
       toast({ title: isSignup ? "Welcome to Aarika.AI" : "Welcome back", description });
     },
     [isSignup, login, navigate, toast]

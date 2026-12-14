@@ -115,7 +115,7 @@ const JourneyPage = () => {
           <div className="mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-800">Your Persistent Journey</h1>
-              <p className="text-gray-500 mt-1">Aarika is tracking your momentum and psychological state to keep you on path.</p>
+              <p className="text-gray-500 mt-1">Your career progress, milestones and next steps in one place.</p>
             </div>
             {data && (
               <div className={`flex items-center gap-2 px-4 py-2 rounded-full border ${getStateColor(data.state)} font-semibold shadow-sm`}>

@@ -13,6 +13,7 @@ import { AssessmentBlueprint, Question } from '../../../services/assessment/Asse
 import { AssessmentRuntimeAdapter } from '../../../services/assessment/AssessmentRuntimeAdapter';
 import { QuestionStatus as GenStatus } from '../../../services/assessment/AssessmentGenerationQueue';
 import { CodeRunSnapshot, CodingGrade, gradeCodingAnswers, snapshotFromRunResult } from '../../../services/assessment/codingGrade';
+import { isMcqCorrect, resolveCorrectOption } from '../../../services/assessment/answerCheck';
 import axiosInstance from '@/lib/axios';
 
 export interface FullExamSimulatorProps {
@@ -54,25 +55,25 @@ const QuestionMarkdown: React.FC<{ text?: string; className?: string; raw?: bool
   </div>
 );
 
-const checkIfAnswerIsCorrect = (userAns: string | undefined, q: Question | null | undefined): boolean => {
-  if (!q || !userAns || userAns === "Not Answered") return false;
-  const userOptIdx = q.options.indexOf(userAns);
-  const userLabel = userOptIdx !== -1 ? String.fromCharCode(65 + userOptIdx) : ""; // A, B, C, or D
-  
-  const cleanUser = userAns.trim().toLowerCase();
-  const cleanCorrect = q.correctAnswer ? q.correctAnswer.trim().toLowerCase() : "";
-  const cleanLabel = userLabel.toLowerCase();
-
+/** What to tell the student about where a question came from, in a past-paper test. */
+const SourceLabel: React.FC<{ question?: Question | null; blueprint: AssessmentBlueprint }> = ({ question, blueprint }) => {
+  const bp = blueprint as AssessmentBlueprint & { sourceType?: string; year?: number };
+  if (bp.sourceType !== 'pyq' || !question) return null;
+  const real = question.sourceType === 'pyq';
   return (
-    cleanUser === cleanCorrect ||
-    (!!cleanLabel && cleanLabel === cleanCorrect) ||
-    (!!cleanLabel && cleanCorrect.startsWith(cleanLabel)) ||
-    (!!cleanUser && !!cleanCorrect && (cleanUser.startsWith(cleanCorrect) || cleanCorrect.startsWith(cleanUser)))
+    <span
+      data-testid="question-source"
+      title={real ? 'Collected from public past-paper pages.' : `No past-paper question was found for this one, so it is an AI practice question in the ${bp.exam} style.`}
+      className={`px-2 py-1 text-[11px] font-bold rounded-[5px] border ${real ? 'bg-blue-50 text-blue-700 border-blue-100' : 'bg-amber-50 text-amber-800 border-amber-200'}`}
+    >
+      {real ? `Past paper source (${bp.year})` : 'AI practice question'}
+    </span>
   );
 };
 
 const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClose }) => {
   const [isPaletteOpen, setIsPaletteOpen] = useState(true);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -444,6 +445,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
   // the "natural" last-question path (the timer-expiry case in particular
   // used to just freeze the clock with no submission at all).
   const handleSubmitExam = () => {
+    setConfirmSubmit(false);
     // Ends the exam. Coding answers are run and written answers graded right
     // after (see the grading effect below); the attempt is saved to the
     // backend only once those scores are in.
@@ -459,7 +461,8 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
         [nextIdx]: prev[nextIdx] === 'not_visited' ? 'not_attempted' : prev[nextIdx]
       }));
     } else {
-      handleSubmitExam();
+      // Last question: ask first. One extra click used to end the whole test.
+      setConfirmSubmit(true);
     }
   };
 
@@ -581,7 +584,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
         codingGrade: undefined,
       };
     }
-    const isCorrect = checkIfAnswerIsCorrect(userAns, q);
+    const isCorrect = isMcqCorrect(userAns, q);
     return {
       kind: 'mcq' as const,
       isAnswered,
@@ -641,7 +644,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
           questionId: q?._id ?? null,
           subject: getSubjectForIndex(idx),
           selectedAnswer: result.kind === 'coding' ? (userAns ? '[code]' : null) : userAns || null,
-          correctAnswer: result.kind === 'coding' ? null : q?.correctAnswer || null,
+          correctAnswer: result.kind === 'coding' ? null : resolveCorrectOption(q) ?? q?.correctAnswer ?? null,
           isCorrect: result.isCorrect,
           skipped: !userAns,
           timeTaken: null,
@@ -764,7 +767,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
         };
       }
 
-      let isCorrect = checkIfAnswerIsCorrect(userAns, q);
+      let isCorrect = isMcqCorrect(userAns, q);
       totalMaxMarks += markingScheme.correct;
       if (isCorrect) {
         correctCount++;
@@ -791,12 +794,9 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
     const scorePercentage = Math.round((obtainedMarks / (maxMarks || 1)) * 100);
     const totalAttempted = correctCount + wrongCount;
 
-    // Calculate subject-wise metrics dynamically — marks-based so a section
-    // that's entirely short/long-answer still gets a meaningful accuracy%
-    // instead of always reading 0 (it has no MCQ options to string-match).
+    // Subject-wise metrics. Written answers count as correct from 60% of their
+    // marks, coding answers when every test case passes.
     const subjectMetrics = sections.map((sec) => {
-      let secMarksAwarded = 0;
-      let secMaxMarks = 0;
       let secAttempted = 0;
       let secCorrect = 0;
       for (let i = 0; i < sec.count; i++) {
@@ -806,35 +806,30 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
         const isDescriptiveQ = q?.type === 'short_answer' || q?.type === 'long_answer';
 
         if (q?.type === 'coding') {
-          // Partial credit: the share of test cases passed.
           const result = scoreQuestion(qIdx, q);
-          secMaxMarks += 1;
           if (result.isAnswered) {
             secAttempted++;
-            secMarksAwarded += result.maxMarks > 0 ? result.marksAwarded / result.maxMarks : 0;
             if (result.isCorrect) secCorrect++;
           }
         } else if (isDescriptiveQ) {
           const grade = descriptiveGrades[qIdx];
           const qMax = grade?.maxMarks ?? q?.maxMarks ?? 5;
-          secMaxMarks += qMax;
           if (userAns !== "Not Answered") {
             secAttempted++;
-            secMarksAwarded += grade?.marksAwarded ?? 0;
             if ((grade?.marksAwarded ?? 0) >= qMax * 0.6) secCorrect++;
           }
         } else {
-          secMaxMarks += 1;
           if (userAns !== "Not Answered") {
             secAttempted++;
-            if (q && q.correctAnswer && (userAns.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase() || userAns.startsWith(q.correctAnswer.charAt(0)))) {
+            if (isMcqCorrect(userAns, q)) {
               secCorrect++;
-              secMarksAwarded += 1;
             }
           }
         }
       }
-      const accuracy = secMaxMarks > 0 ? Math.round((secMarksAwarded / secMaxMarks) * 100) : 0;
+      // Accuracy = right answers out of those attempted, the same as the
+      // Accuracy card at the top. Skipped questions are shown separately.
+      const accuracy = secAttempted > 0 ? Math.round((secCorrect / secAttempted) * 100) : 0;
       return {
         subject: sec.subject,
         total: sec.count,
@@ -844,7 +839,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
       };
     });
 
-    const weakSubjects = subjectMetrics.filter(s => s.accuracy < 60 || s.attempted === 0);
+    const weakSubjects = subjectMetrics.filter(s => s.accuracy < 60 || s.attempted * 2 < s.total);
 
     const submittedScreen = (
       <div id="submitted-modal-container" className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 md:p-6 overflow-y-auto animate-in fade-in duration-300">
@@ -981,7 +976,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
                       {totalAttempted > 0 ? Math.round((correctCount / totalAttempted) * 100) : 0}%
                     </p>
                     <p className="text-[10px] font-medium text-indigo-600/80 mt-0.5">
-                      Precision Rate
+                      Of attempted questions
                     </p>
                   </div>
 
@@ -1033,7 +1028,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
                             sm.accuracy >= 50 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                             'bg-red-50 text-red-700 border border-red-200'
                           }`}>
-                            {sm.accuracy}% Accuracy
+                            {sm.attempted > 0 ? `${sm.accuracy}% Accuracy` : 'Not attempted'}
                           </span>
                         </div>
                         <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
@@ -1070,6 +1065,8 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
                             <li key={idx} className="leading-relaxed">
                               {s.attempted === 0 
                                 ? `You skipped all questions in ${s.subject}. Practice foundational problems to build confidence.` 
+                                : s.accuracy >= 60
+                                ? `You left ${s.total - s.attempted} of ${s.total} questions unanswered in ${s.subject}. Your accuracy is good (${s.accuracy}%), so work on speed.`
                                 : `Accuracy in ${s.subject} is only ${s.accuracy}%. Review incorrect answers in the solutions tab to analyze core concepts.`
                               }
                             </li>
@@ -1078,7 +1075,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
                       </div>
                     ) : (
                       <p className="text-[11px] text-emerald-700 leading-relaxed font-semibold">
-                        Outstanding! You have no critical weak areas (&lt; 60% accuracy) in this attempt. Keep it up!
+                        Outstanding! No section is below 60% accuracy or mostly unanswered in this attempt. Keep it up!
                       </p>
                     )}
                   </div>
@@ -1335,7 +1332,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
             <AlertCircle className="w-3.5 h-3.5" /> Report an Issue
           </button>
           <button
-            onClick={handleSubmitExam}
+            onClick={() => setConfirmSubmit(true)}
             className="px-4 py-1.5 border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg text-[12px] font-bold transition-all"
           >
             Exit Exam
@@ -1345,7 +1342,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
 
       {/* MOBILE HEADER */}
       <div className="flex md:hidden sticky top-0 bg-white h-14 items-center justify-between px-4 shrink-0 shadow-sm z-50 border-b border-gray-200">
-        <button onClick={handleSubmitExam} className="flex items-center text-primary text-sm font-semibold">
+        <button onClick={() => setConfirmSubmit(true)} className="flex items-center text-primary text-sm font-semibold">
           <ChevronLeft className="w-5 h-5" /> Exit Exam
         </button>
         <div className="flex flex-col items-center">
@@ -1405,6 +1402,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
                 <span className="font-bold text-gray-900">Q. {activeQuestionIdx + 1}</span>
                 <span className="px-2 py-0.5 bg-blue-50 text-blue-600 font-bold text-[10px] rounded border border-blue-100">+{markingScheme.correct.toFixed(1)}</span>
                 <span className="px-2 py-0.5 bg-red-50 text-red-600 font-bold text-[10px] rounded border border-red-100">-{markingScheme.incorrect.toFixed(2)}</span>
+                <SourceLabel question={currentQuestion} blueprint={blueprint} />
               </div>
               <div className="flex items-center gap-2">
                 <button onClick={() => setLanguage('Hi')} className="border border-gray-200 rounded px-2 py-0.5 text-xs font-bold text-gray-600">हिं</button>
@@ -1611,6 +1609,7 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
               {markingScheme.incorrect > 0 && (
                 <span className="px-2.5 py-1 bg-red-50 text-red-700 text-xs font-bold rounded-[5px] border border-red-100">-{markingScheme.incorrect.toFixed(2)} Marks</span>
               )}
+              <SourceLabel question={currentQuestion} blueprint={blueprint} />
             </div>
 
             {qStatus === 'GENERATING' || qStatus === 'PENDING' ? (
@@ -1980,6 +1979,38 @@ const FullExamSimulator: React.FC<FullExamSimulatorProps> = ({ blueprint, onClos
           <span>Connection: Stable</span>
         </div>
       </div>
+
+      {confirmSubmit && (() => {
+        const unanswered = Array.from({ length: blueprint.questions }).filter((_, i) => !answers[i]).length;
+        return (
+          <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmSubmit(false)}>
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="submit-exam-title"
+              aria-describedby="submit-exam-text"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => { if (e.key === 'Escape') setConfirmSubmit(false); }}
+              className="w-full max-w-sm rounded-2xl bg-white p-6 text-left shadow-xl"
+            >
+              <h2 id="submit-exam-title" className="text-lg font-bold text-gray-900">Submit your test?</h2>
+              <div id="submit-exam-text" className="mt-2 space-y-1 text-sm text-gray-600">
+                <p>{unanswered > 0 ? `${unanswered} of ${blueprint.questions} questions ${unanswered === 1 ? 'is' : 'are'} not answered.` : 'You have answered every question.'}</p>
+                {stats.review > 0 && <p>{stats.review} marked for review.</p>}
+                <p>Time left: {formatTime(Math.max(0, timeLeft))}. You can&apos;t change answers after submitting.</p>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button autoFocus onClick={() => setConfirmSubmit(false)} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                  Keep going
+                </button>
+                <button onClick={handleSubmitExam} className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white hover:bg-primary/90">
+                  Submit test
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 

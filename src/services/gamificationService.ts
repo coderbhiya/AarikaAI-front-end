@@ -2,21 +2,21 @@ import axiosInstance from "@/lib/axios";
 
 export interface LeaderboardEntry {
   id: number;
+  rank: number;
+  isMe: boolean;
   consistencyScore: number;
   learningStreaks: number;
-  lastActiveDate: string;
   User: {
     id: number;
     name: string;
     profilePicture: string | null;
-    credits: number;
   }
 }
 
-export const getLeaderboard = async (): Promise<LeaderboardEntry[]> => {
+export const getLeaderboard = async (): Promise<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null }> => {
   try {
     const response = await axiosInstance.get(`/api/gamification/leaderboard`);
-    return response.data.data;
+    return { top: response.data.data || [], me: response.data.me || null };
   } catch (error) {
     console.error("Error fetching leaderboard:", error);
     throw error;

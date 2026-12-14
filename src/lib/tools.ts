@@ -1,19 +1,20 @@
-import { AITool } from "@/types";
+import type { AITool } from "@/types";
 
-export const AI_TOOLS: AITool[] = [
+// {role}, {city} and {skill} are filled in from the user's profile.
+const TOOL_TEMPLATES: AITool[] = [
   {
     id: "live_job_scraper",
-    name: "Live Job & HR Contact Scraper",
-    shortName: "Job Scraper",
-    description: "Live real-time web crawler for jobs, company HR emails, phone numbers & direct apply links",
+    name: "Live Job Finder",
+    shortName: "Job Finder",
+    description: "Current openings matched to your profile, with a link to apply to each one",
     category: "campus",
     icon: "Search",
-    badge: "Live Scraper",
-    placeholder: "Search live jobs, HR contacts (e.g. Frontend developer freshers jobs in Indore with HR email)...",
+    badge: "Live jobs",
+    placeholder: "Which jobs are you looking for? For example: {role} jobs in {city}...",
     samplePrompts: [
-      "Find frontend developer jobs in Indore with verified HR email IDs & phone numbers.",
-      "Scrape live tech companies hiring in Pune with HR contacts.",
-      "Find top MBA colleges in Indore with admission office emails."
+      "Show me {role} jobs in {city}.",
+      "Find remote {role} jobs.",
+      "Find jobs that match my profile."
     ]
   },
   {
@@ -41,9 +42,9 @@ export const AI_TOOLS: AITool[] = [
     badge: "Essential",
     placeholder: "Generate ATS resume for Frontend Developer role or upload existing resume to tailor...",
     samplePrompts: [
-      "Generate an ATS-friendly resume for a Senior Full Stack Engineer role.",
-      "Tailor my resume summary and work experience bullets for Google Product Manager role.",
-      "Analyze ATS keyword match score for my profile against Software Engineer job."
+      "Generate an ATS-friendly resume for a {role} role.",
+      "Tailor my resume summary and bullets for a {role} job.",
+      "Check my ATS keyword match for a {role} job."
     ]
   },
   {
@@ -56,8 +57,8 @@ export const AI_TOOLS: AITool[] = [
     badge: "Interactive",
     placeholder: "Specify topic (e.g. React.js, Python, System Design) to launch interactive exam...",
     samplePrompts: [
-      "Create a 5-question timed quiz on React 19 Hooks and Performance optimization.",
-      "Launch System Design mock exam with scenario questions & architecture scoring.",
+      "Create a 5-question timed quiz on {skill}.",
+      "Create a mock test on the key topics for a {role} interview.",
       "Python Data Structures & Algorithms interactive assessment test."
     ]
   },
@@ -70,9 +71,9 @@ export const AI_TOOLS: AITool[] = [
     icon: "BarChart3",
     placeholder: "Analyze my skill gap for Data Scientist or generate personal SWOT matrix...",
     samplePrompts: [
-      "Generate my personal SWOT analysis matrix for target role Cloud Architect.",
-      "Compare my current skills with AI Engineer role and show skill gap matrix.",
-      "What core technical skills am I missing for DevOps Tech Lead?"
+      "Generate my personal SWOT analysis for my target role, {role}.",
+      "Compare my current skills with a {role} role and show my skill gaps.",
+      "Which skills should I learn first to become a {role}?"
     ]
   },
   {
@@ -84,9 +85,9 @@ export const AI_TOOLS: AITool[] = [
     icon: "MapPin",
     placeholder: "Describe target career goal (e.g. Become AI Engineer in 6 months)...",
     samplePrompts: [
-      "Create a 6-month step-by-step career roadmap to become a Senior Frontend Architect.",
-      "Learning path & milestones for transitioning from QA Engineer to Full Stack Developer.",
-      "Cybersecurity Engineer career growth roadmap and key certifications needed."
+      "Create a 6-month step-by-step roadmap to become a {role}.",
+      "What are the next career steps after {role}?",
+      "Which certifications matter most for a {role}?"
     ]
   },
   {
@@ -98,14 +99,39 @@ export const AI_TOOLS: AITool[] = [
     icon: "BookOpen",
     placeholder: "Enter topic (e.g. Microservices, SQL Indexes) to generate study guide...",
     samplePrompts: [
-      "Generate a comprehensive study guide on Database Indexing and B-Trees.",
-      "JavaScript Event Loop & Asynchronous execution revision cheat sheet.",
-      "Docker & Kubernetes core concepts revision guide for tech interviews."
+      "Generate a study guide on {skill}.",
+      "Make a one-page {skill} revision sheet for interviews.",
+      "List the topics a {role} should revise before an interview."
     ]
   }
 ];
 
-export const getToolById = (id?: string): AITool | undefined => {
+const GOAL_LABELS = /^(get a job|upskill|career transition|explore career|prepare for|build personal)/i;
+
+/** The tools with example prompts about this user's own role, city and skill. */
+export const toolsForUser = (user?: any): AITool[] => {
+  const profile = user?.UserProfile || {};
+  const real = (v: unknown) => {
+    const t = String(v ?? "").trim();
+    return t && t.length <= 60 && !GOAL_LABELS.test(t) ? t : "";
+  };
+  const role = real(profile.targetRole) || real(profile.currentRole) || "Software Developer";
+  const city = real(String(profile.location ?? "").split(",")[0]) || "Bengaluru";
+  const firstSkill = user?.UserSkills?.[0]?.Skill?.name ?? user?.skills?.[0]?.name ?? user?.skills?.[0];
+  const skill = real(typeof firstSkill === "string" ? firstSkill : "");
+  const article = /^[aeiou]/i.test(role) ? "an" : "a";
+  const fill = (t: string) =>
+    t
+      .replace(/\ba \{role\}/g, `${article} {role}`)
+      .replace(/\{role\}/g, role)
+      .replace(/\{city\}/g, city)
+      .replace(/\{skill\}/g, skill || `${role} basics`);
+  return TOOL_TEMPLATES.map((tool) => ({ ...tool, placeholder: fill(tool.placeholder), samplePrompts: tool.samplePrompts.map(fill) }));
+};
+
+export const AI_TOOLS: AITool[] = toolsForUser();
+
+export const getToolById = (id?: string, user?: any): AITool | undefined => {
   if (!id) return undefined;
-  return AI_TOOLS.find((tool) => tool.id === id);
+  return toolsForUser(user).find((tool) => tool.id === id);
 };

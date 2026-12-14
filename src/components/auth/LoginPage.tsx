@@ -28,12 +28,14 @@ import axiosInstance from "@/lib/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { auth } from "@/lib/auth";
 import { syncAuthCookieFromStorage } from "@/lib/authCookie";
+import { afterSignInPath, useAuthHref } from "@/lib/returnTo";
 
 export const LoginPage: React.FC = () => {
   const isMobile = useIsMobile();
   const { toast } = useToast();
   const navigate = useRouter();
   const { login, isAuthenticated, loading } = useAuth();
+  const registerHref = useAuthHref("/register");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,7 +50,7 @@ export const LoginPage: React.FC = () => {
   React.useEffect(() => {
     if (!loading && isAuthenticated) {
       syncAuthCookieFromStorage();
-      navigate.replace("/chat");
+      navigate.replace(afterSignInPath());
     }
   }, [loading, isAuthenticated, navigate]);
 
@@ -81,7 +83,7 @@ export const LoginPage: React.FC = () => {
 
       if (response.data.success) {
         login(response.data.user, response.data.token);
-        navigate.replace("/chat");
+        navigate.replace(afterSignInPath());
         toast({
           title: "Welcome back",
           description: "Login successful!",
@@ -101,7 +103,7 @@ export const LoginPage: React.FC = () => {
           };
           login(userData, response.data.token);
 
-          navigate.replace("/chat");
+          navigate.replace(afterSignInPath());
 
           toast({
             title: "Welcome back",
@@ -244,7 +246,7 @@ export const LoginPage: React.FC = () => {
             <div className="text-center mt-10">
               <p className="text-[13px] text-gray-500 font-medium">
                 Don't have an account?{" "}
-                <Link href="/register" className="text-primary font-bold hover:underline ml-1 transition-all">Sign Up</Link>
+                <Link href={registerHref} className="text-primary font-bold hover:underline ml-1 transition-all">Sign Up</Link>
               </p>
             </div>
           </div>

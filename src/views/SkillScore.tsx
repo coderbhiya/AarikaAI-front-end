@@ -188,7 +188,7 @@ const SkillScore: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-4">
-          {currentIndex < 10 && (
+          {isAssessmentStarted && currentIndex < 10 && !result && (
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border ${
               timeLeft < 10 ? "bg-red-50 border-red-100 text-red-600 animate-pulse" : "bg-emerald-50 border-emerald-100 text-emerald-600"
             } transition-colors`}>
@@ -222,7 +222,17 @@ const SkillScore: React.FC = () => {
       </header>
 
       {/* Chat Messages */}
-      {!result ? (
+      {!skillId ? (
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm" data-testid="choose-skill">
+            <h2 className="text-lg font-semibold text-gray-900">Choose a skill to test</h2>
+            <p className="mt-2 text-sm text-gray-500">Open your profile, find the Skills section, and start the test for the skill you want. It has 10 questions, 30 seconds each.</p>
+            <button onClick={() => navigate.push("/profile")} className="mt-5 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground">
+              Go to my skills
+            </button>
+          </div>
+        </main>
+      ) : !result ? (
         <main className="flex-1 overflow-y-auto scrollbar-none relative z-10 px-4 md:px-8 pt-6 pb-32">
           <div className="max-w-4xl mx-auto space-y-8 text-wrap break-words">
             {messages.map((m, idx) => (
@@ -391,7 +401,7 @@ const SkillScore: React.FC = () => {
       )}
 
       {/* Input Field */}
-      {currentIndex < 10 && !result && (
+      {skillId && currentIndex < 10 && !result && (
         <footer className="absolute bottom-0 left-0 right-0 z-30 px-3 md:px-6 pb-6 pt-2 bg-gradient-to-t from-[#F8F9FA] via-[#F8F9FA] to-transparent shrink-0">
           <div className="max-w-4xl mx-auto">
             <ChatInput

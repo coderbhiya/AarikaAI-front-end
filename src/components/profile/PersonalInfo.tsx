@@ -391,11 +391,14 @@ const PersonalInfo = () => {
                 type="email"
                 name="email"
                 value={formData.email}
-                onChange={handleInputChange}
-                disabled={!isEditing}
+                readOnly
+                disabled
+                aria-describedby="profile-email-note"
                 className={inputClasses}
-                placeholder="john@example.com"
               />
+              {isEditing && (
+                <p id="profile-email-note" className="ml-1 text-[11px] text-gray-500">This is your login email, so it can&apos;t be changed here.</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-[12px] font-bold text-gray-700 ml-1 flex items-center gap-2">

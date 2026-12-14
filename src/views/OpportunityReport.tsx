@@ -62,10 +62,11 @@ export default function OpportunityReport({ jobId }: { jobId: string }) {
              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Move Type</p>
              <h2 className="text-2xl font-bold text-primary">{report.moveType}</h2>
              <p className="text-sm text-gray-500 font-medium mt-2 max-w-lg">{report.careerImpact}</p>
+             <p className="text-xs text-gray-500 mt-3 max-w-lg">Hiring fit is a strict check of your experience and skills against this job&apos;s full description. The match % in your job list is lighter: it shows how relevant the job is to your profile.</p>
           </div>
           <div className="shrink-0 flex flex-col items-center justify-center w-32 h-32 rounded-full border-8 border-emerald-100 bg-emerald-50">
              <span className="text-3xl font-black text-emerald-600">{report.opportunityScore}%</span>
-             <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">AI Match</span>
+             <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Hiring fit</span>
           </div>
         </section>
 

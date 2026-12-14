@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import BrainLogo from "@/components/BrainLogo";
 import Sidebar from "@/components/Sidebar";
-import { AI_TOOLS } from "@/lib/tools";
+import { toolsForUser } from "@/lib/tools";
 import { AITool } from "@/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -76,7 +76,7 @@ const CATEGORIES = [
 function ToolsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { toggleSidebar } = useAuth();
+  const { toggleSidebar, user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   // Lets a sidebar shortcut (e.g. "Placement Prep" -> /tools?category=campus)
   // land directly on the relevant tab instead of always opening on "all".
@@ -90,9 +90,10 @@ function ToolsContent() {
   }, []);
 
   const visibleTools = useMemo(() => {
-    if (!isSchoolStudent) return AI_TOOLS;
-    return AI_TOOLS.filter((tool) => !SCHOOL_STUDENT_HIDDEN_CATEGORIES.has(tool.category));
-  }, [isSchoolStudent]);
+    const tools = toolsForUser(user);
+    if (!isSchoolStudent) return tools;
+    return tools.filter((tool) => !SCHOOL_STUDENT_HIDDEN_CATEGORIES.has(tool.category));
+  }, [isSchoolStudent, user]);
 
   const visibleCategories = useMemo(() => {
     if (!isSchoolStudent) return CATEGORIES;

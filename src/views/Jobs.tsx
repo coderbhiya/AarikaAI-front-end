@@ -33,6 +33,8 @@ const Jobs = () => {
 
   // Selection State
   const [selectedJob, setSelectedJob] = useState<any>(null);
+  const selectedJobRef = useRef<any>(null);
+  selectedJobRef.current = selectedJob;
   const [isDetailLoading, setIsDetailLoading] = useState(false);
 
   // Suggestions State
@@ -57,7 +59,10 @@ const Jobs = () => {
     totalPages: 0,
   });
 
-  const fetchJobs = async (overridePage?: number) => {
+  // keepSelection: turning pages keeps the open job; a new search doesn't.
+  const latestRequest = useRef(0);
+  const fetchJobs = async (overridePage?: number, { keepSelection = false } = {}) => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
       const { search, location, employmentType } = filters;
@@ -74,7 +79,8 @@ const Jobs = () => {
         },
       });
 
-      const fetchedJobs = response.data.jobs;
+      if (request !== latestRequest.current) return; // a newer search is running
+      const fetchedJobs = response.data.jobs || [];
       setJobs(fetchedJobs);
       setIsPersonalized(!!response.data.isPersonalized);
       setNeedsProfile(!!response.data.needsProfile);
@@ -95,14 +101,19 @@ const Jobs = () => {
         });
       }
 
-      // Bug #12 fix: only auto-select first job when no job is already selected.
-      // Previously, every fetchJobs call (including page changes) would override the user's selection.
-      if (!isMobile && fetchedJobs.length > 0 && !selectedJob) {
-        fetchJobDetail(fetchedJobs[0]);
+      // The detail pane must belong to the list beside it: after a new search,
+      // a job that isn't in the results is closed (it used to stay open, even
+      // next to "no jobs found").
+      const open = selectedJobRef.current;
+      const inList = open && fetchedJobs.some((j: any) => j.id === open.id && !!j.isCompanyJob === !!open.isCompanyJob);
+      if (!open || (!inList && !keepSelection)) {
+        if (fetchedJobs.length === 0) clearJobDetail();
+        else if (!isMobile) fetchJobDetail(fetchedJobs[0]);
       }
 
       setError(null);
     } catch (err: any) {
+      if (request !== latestRequest.current) return;
       console.error("Error fetching jobs:", err);
       if (err.response?.status === 404) {
         setJobs([]);
@@ -114,7 +125,7 @@ const Jobs = () => {
         "Failed to load jobs. Please try again later."
       );
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   };
 
@@ -155,25 +166,33 @@ const Jobs = () => {
   const [hasApplied, setHasApplied] = useState(false);
 
   // Company (AarikaAI-posted) and external job ids overlap, so every lookup says which.
+  const latestDetail = useRef(0);
+  const clearJobDetail = () => {
+    latestDetail.current++;
+    setSelectedJob(null);
+    setIsDetailLoading(false);
+  };
   const fetchJobDetail = async (job: any) => {
     if (!job?.id) return;
+    const detail = ++latestDetail.current;
     const source = job.isCompanyJob ? "company" : "public";
     try {
       setIsDetailLoading(true);
       setHasApplied(false);
       const response = await axiosInstance.get(`/jobs/company-listings/${job.id}`, { params: { source } });
+      if (detail !== latestDetail.current) return; // another job was opened meanwhile
       // Keep the feed's match score and reasons alongside the full detail.
       setSelectedJob({ ...response.data.job, matchPercentage: job.matchPercentage, matchReasons: job.matchReasons, isCompanyJob: job.isCompanyJob });
       try {
         const statusRes = await axiosInstance.get(`/jobs/company-listings/${job.id}/apply-status`, { params: { source } });
-        if (statusRes.data.hasApplied) setHasApplied(true);
+        if (statusRes.data.hasApplied && detail === latestDetail.current) setHasApplied(true);
       } catch {
         // silent — not critical
       }
     } catch (err) {
       console.error('Error fetching job details:', err);
     } finally {
-      setIsDetailLoading(false);
+      if (detail === latestDetail.current) setIsDetailLoading(false);
     }
   };
 
@@ -247,7 +266,7 @@ const Jobs = () => {
 
   const changePage = (newPage: number) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
-      fetchJobs(newPage);
+      fetchJobs(newPage, { keepSelection: true });
     }
   };
 

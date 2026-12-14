@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { 
   Paperclip, 
@@ -35,6 +35,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { AI_TOOLS, getToolById } from "@/lib/tools";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ChatInputProps {
   onSendMessage: (
@@ -91,6 +92,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   selectedTool,
   onSelectTool,
 }) => {
+  const { user } = useAuth();
   const [message, setMessage] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedEngine, setSelectedEngine] = useState(engines[0].id);
@@ -100,7 +102,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const isMobile = useIsMobile();
 
-  const activeToolObj = getToolById(selectedTool);
+  const activeToolObj = useMemo(() => getToolById(selectedTool, user), [selectedTool, user]);
   const catStyle = activeToolObj ? (categoryBadgeStyles[activeToolObj.category] || categoryBadgeStyles.campus) : undefined;
 
   useEffect(() => {
@@ -200,7 +202,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
         onSelectTool(undefined);
       } else {
         onSelectTool(toolId);
-        const tool = getToolById(toolId);
+        const tool = getToolById(toolId, user);
         toast.success(`Attached tool tag: ${tool?.name}`);
       }
     }

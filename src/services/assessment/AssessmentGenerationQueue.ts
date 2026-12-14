@@ -1,12 +1,9 @@
 import type { AssessmentBlueprint, AssessmentQuestionRepository, Question } from "./AssessmentQuestionRepository";
 import { QuestionGenerationEngine } from "./QuestionGenerationEngine";
 import { isCompanyExam } from "./companyPaper";
+import { isSameQuestion } from "./answerCheck";
 
 export type QuestionStatus = "PENDING" | "GENERATING" | "READY" | "FAILED";
-
-// Compares question texts loosely (case, spacing, punctuation) for duplicate checks.
-export const normalizeQuestionText = (text: string) =>
-  String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 export class AssessmentGenerationQueue {
   private statusMap: Map<number, QuestionStatus> = new Map();
@@ -144,8 +141,8 @@ export class AssessmentGenerationQueue {
       let question: Question | null = null;
       for (let attempt = 0; attempt < this.MAX_DUPLICATE_RETRIES; attempt++) {
         question = await this.generate(index, topic, difficulty, [...this.repository.getAllQuestionTexts(), ...rejected]);
-        const taken = new Set(this.repository.getAllQuestionTexts().map(normalizeQuestionText));
-        if (!taken.has(normalizeQuestionText(question.question))) break;
+        const text = question.question;
+        if (!this.repository.getAllQuestionTexts().some((t) => isSameQuestion(t, text))) break;
         rejected.push(question.question);
       }
 

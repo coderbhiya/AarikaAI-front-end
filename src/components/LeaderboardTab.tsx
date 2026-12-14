@@ -2,12 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { getLeaderboard, LeaderboardEntry, pingStreak } from "@/services/gamificationService";
-import { useAuth } from "@/contexts/AuthContext";
 import { Trophy, Flame, Target, Star, Medal } from "lucide-react";
 
 export default function LeaderboardTab() {
-  const { user } = useAuth();
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [me, setMe] = useState<LeaderboardEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [myStreak, setMyStreak] = useState<any>(null);
 
@@ -22,8 +21,9 @@ export default function LeaderboardTab() {
       const streakRes = await pingStreak();
       setMyStreak(streakRes.data);
       
-      const data = await getLeaderboard();
-      setLeaderboard(data);
+      const { top, me } = await getLeaderboard();
+      setLeaderboard(top);
+      setMe(me);
     } catch (error) {
       console.error("Error fetching leaderboard", error);
     } finally {
@@ -31,11 +31,11 @@ export default function LeaderboardTab() {
     }
   };
 
-  const getRankBadge = (index: number) => {
-    if (index === 0) return <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 font-bold text-lg shadow-sm border border-yellow-200">🥇</div>;
-    if (index === 1) return <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-lg shadow-sm border border-gray-200">🥈</div>;
-    if (index === 2) return <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-lg shadow-sm border border-amber-200">🥉</div>;
-    return <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 font-bold text-sm border border-gray-100">#{index + 1}</div>;
+  const getRankBadge = (rank: number) => {
+    if (rank === 1) return <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 font-bold text-lg shadow-sm border border-yellow-200">🥇</div>;
+    if (rank === 2) return <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-lg shadow-sm border border-gray-200">🥈</div>;
+    if (rank === 3) return <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-lg shadow-sm border border-amber-200">🥉</div>;
+    return <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 font-bold text-sm border border-gray-100">#{rank}</div>;
   };
 
   return (
@@ -56,6 +56,15 @@ export default function LeaderboardTab() {
         {/* User's Mini Stats */}
         {myStreak && (
           <div className="flex items-center gap-2">
+            {me && (
+              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg shadow-sm border border-yellow-100" data-testid="my-rank">
+                <Trophy size={16} className="text-yellow-500" />
+                <div className="flex flex-col leading-none">
+                  <span className="text-sm font-bold text-gray-800">#{me.rank}</span>
+                  <span className="text-[9px] text-gray-400 font-medium uppercase tracking-wider">Your rank</span>
+                </div>
+              </div>
+            )}
             <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg shadow-sm border border-orange-100">
               <Flame size={16} className="text-orange-500 fill-orange-500" />
               <div className="flex flex-col leading-none">
@@ -78,7 +87,7 @@ export default function LeaderboardTab() {
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="bg-gray-50/80 border-b border-gray-100 px-4 py-3 grid grid-cols-[3rem_1fr_4rem_4rem] sm:grid-cols-[4rem_1fr_6rem_6rem] gap-3 items-center font-semibold text-[11px] text-gray-500 uppercase tracking-wider">
           <div className="text-center">Rank</div>
-          <div>Student</div>
+          <div>Member</div>
           <div className="text-center">Streak</div>
           <div className="text-right">XP</div>
         </div>
@@ -94,8 +103,8 @@ export default function LeaderboardTab() {
           </div>
         ) : (
           <div className="divide-y divide-gray-50">
-            {leaderboard.map((entry, idx) => {
-              const isMe = user?.email === entry.User?.name || entry.User?.name === user?.displayName; 
+            {[...leaderboard, ...(me && !leaderboard.some((e) => e.isMe) ? [me] : [])].map((entry) => {
+              const isMe = entry.isMe;
 
               return (
                 <div 
@@ -103,7 +112,7 @@ export default function LeaderboardTab() {
                   className={`px-4 py-3 grid grid-cols-[3rem_1fr_4rem_4rem] sm:grid-cols-[4rem_1fr_6rem_6rem] gap-3 items-center transition-colors hover:bg-gray-50/50 ${isMe ? 'bg-blue-50/30' : ''}`}
                 >
                   <div className="flex justify-center">
-                    {getRankBadge(idx)}
+                    {getRankBadge(entry.rank)}
                   </div>
                   
                   <div className="flex items-center gap-3 min-w-0">
@@ -111,12 +120,12 @@ export default function LeaderboardTab() {
                       {entry.User?.profilePicture ? (
                         <img src={entry.User.profilePicture} alt="" className="w-full h-full object-cover" />
                       ) : (
-                        entry.User?.name?.charAt(0)?.toUpperCase() || "S"
+                        entry.User?.name?.charAt(0)?.toUpperCase() || "M"
                       )}
                     </div>
                     <div className="truncate">
                       <p className={`text-[14px] font-semibold truncate ${isMe ? 'text-blue-700' : 'text-gray-800'}`}>
-                        {entry.User?.name || "Student"} {isMe && <span className="text-[11px] font-medium text-blue-500 ml-1">(You)</span>}
+                        {entry.User?.name || "Member"} {isMe && <span className="text-[11px] font-medium text-blue-500 ml-1">(You)</span>}
                       </p>
                     </div>
                   </div>

@@ -1043,7 +1043,8 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         toast.success("Profile personalized! Welcome to AarikaAI 🎉");
         await syncProfile();
         onComplete();
-        router.push("/chat");
+        // Someone who signed up from a job post stays on that job.
+        if (!window.location.pathname.startsWith("/job/")) router.push("/chat");
       } else {
         toast.error(response.data.message || "Failed to save preferences.");
       }

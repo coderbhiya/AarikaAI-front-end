@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import { createPortal } from "react-dom";
 import Sidebar from "@/components/Sidebar";
 import {
@@ -18,6 +18,7 @@ import FullExamSimulator from "@/components/chat/cards/FullExamSimulator";
 import axiosInstance from "@/lib/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { getProfileFieldSet } from "@/lib/profileFieldSet";
 
 // Exam names here just need to reach the backend's blueprint resolver
 // (examBlueprintService.js) with a recognizable name — "IIT JEE"/"NEET"/
@@ -28,7 +29,9 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 // hardcoded entry per exam. `subjects` is just this page's convenience
 // preset list — the real section names come back from the resolved
 // blueprint once "Generate & Start Exam" is clicked.
+const PLACEMENT_EXAM = "Campus Placement Aptitude Test";
 const EXAMS = [
+  { id: PLACEMENT_EXAM, name: "Placement Aptitude Test", description: "Aptitude rounds used in campus and off-campus hiring", subjects: ["Full Exam", "Quantitative Aptitude", "Logical Reasoning", "Verbal Ability"] },
   { id: "IIT JEE", name: "IIT JEE", description: "Joint Entrance Examination for Engineering", subjects: ["Full Exam", "Physics", "Chemistry", "Mathematics"] },
   { id: "NEET", name: "NEET", description: "National Eligibility cum Entrance Test for Medical", subjects: ["Full Exam", "Physics", "Chemistry", "Biology"] },
   { id: "UPSC", name: "UPSC Civil Services (Prelims GS)", description: "General Studies Paper 1", subjects: ["Full Exam", "General Studies"] },
@@ -51,18 +54,53 @@ const LANGUAGES = [
 const DIFFICULTIES = ["Beginner", "Medium", "Experienced", "Hard"];
 const YEARS = [2020, 2021, 2022, 2023, 2024, 2025];
 
+/** The exam this person is most likely preparing for, from their profile. */
+const defaultExamFor = (user: any): { exam: string; custom: string; source: "pyq" | "ai" } => {
+  const profile = user?.UserProfile || {};
+  const fieldSet = getProfileFieldSet(user);
+  const targets: string[] =
+    (fieldSet === "govt_aspirant" ? profile.govtExamDetails?.targetExams : fieldSet === "school" ? profile.studentDetails?.targetExams : null) || [];
+  for (const raw of targets) {
+    const t = String(raw || "").toLowerCase();
+    const known = [...EXAMS].sort((a, b) => b.id.length - a.id.length).find((e) => e.id !== "__custom__" && t.includes(e.id.toLowerCase()))
+      || (/jee/.test(t) ? EXAMS.find((e) => e.id === "IIT JEE") : undefined)
+      || (/\b(sbi|ibps)\b/.test(t) ? EXAMS.find((e) => e.id === "IBPS PO") : undefined);
+    if (known) return { exam: known.id, custom: "", source: "pyq" };
+  }
+  if (targets[0]) return { exam: "__custom__", custom: String(targets[0]), source: "pyq" };
+  if (fieldSet === "govt_aspirant") return { exam: "SSC CGL", custom: "", source: "pyq" };
+  if (fieldSet === "school") {
+    const cls = String(profile.studentDetails?.class || "");
+    return { exam: cls === "11" || cls === "12" ? "CBSE Class 12" : "CBSE Class 10", custom: "", source: "pyq" };
+  }
+  return { exam: PLACEMENT_EXAM, custom: "", source: "ai" };
+};
+
 function ExamSimulatorPageInner() {
-  const { toggleSidebar } = useAuth();
+  const { toggleSidebar, user } = useAuth();
+  const initial = defaultExamFor(user);
 
   // Configuration State
-  const [selectedExam, setSelectedExam] = useState("IIT JEE");
-  const [customExamName, setCustomExamName] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState("Full Exam");
+  const [selectedExam, setSelectedExam] = useState(initial.exam);
+  const [customExamName, setCustomExamName] = useState(initial.custom);
+  const [selectedSubject, setSelectedSubject] = useState(EXAMS.find((e) => e.id === initial.exam)?.subjects[0] || "Full Exam");
   const [selectedDifficulty, setSelectedDifficulty] = useState("Medium");
   const [selectedLanguage, setSelectedLanguage] = useState("english");
-  const [sourceType, setSourceType] = useState("pyq"); // pyq or ai
+  const [sourceType, setSourceType] = useState<string>(initial.source); // pyq or ai
   const [selectedYear, setSelectedYear] = useState(2023);
   const [examMode, setExamMode] = useState("quick"); // quick or official
+
+  // The profile can arrive after the page opens: set the default then, unless
+  // the student has already picked something.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current || !user?.UserProfile) return;
+    const d = defaultExamFor(user);
+    setSelectedExam(d.exam);
+    setCustomExamName(d.custom);
+    setSourceType(d.source);
+    setSelectedSubject(EXAMS.find((e) => e.id === d.exam)?.subjects[0] || "Full Exam");
+  }, [user]);
 
   // Full Exam Simulator Modal State
   const [isOpen, setIsOpen] = useState(false);
@@ -161,16 +199,16 @@ function ExamSimulatorPageInner() {
               <Menu className="w-4.5 h-4.5 md:w-5 md:h-5" />
             </button>
             <GraduationCap className="w-5 h-5 text-primary" />
-            <h1 className="text-[15px] font-semibold tracking-tight">Real Exam Simulator</h1>
+            <h1 className="text-[15px] font-semibold tracking-tight">Exam Simulator</h1>
           </div>
         </header>
 
         {/* Configuration Setup Form */}
-        <div className="flex-1 overflow-y-auto p-6 bg-muted/20">
+        <div className="flex-1 overflow-y-auto p-6 bg-muted/20" onClickCapture={() => { touched.current = true; }} onChangeCapture={() => { touched.current = true; }}>
           <div className="max-w-3xl mx-auto space-y-6">
             <div className="space-y-1.5">
-              <h2 className="text-xl font-bold tracking-tight">Configure Official Mock Exams</h2>
-              <p className="text-[13px] text-muted-foreground font-medium">Train under official exam blueprints, durations, sections, and negative marking rules.</p>
+              <h2 className="text-xl font-bold tracking-tight">Set up your mock test</h2>
+              <p className="text-[13px] text-muted-foreground font-medium">Practise with the real exam's sections, duration and negative marking.</p>
             </div>
 
             {/* Mode Selection */}
@@ -211,6 +249,8 @@ function ExamSimulatorPageInner() {
                       setSelectedExam(e.target.value);
                       const match = EXAMS.find(ex => ex.id === e.target.value);
                       if (match) setSelectedSubject(match.subjects[0]);
+                      // Placement tests have no published past papers.
+                      if (e.target.value === PLACEMENT_EXAM) setSourceType("ai");
                     }}
                     className="w-full bg-background border border-border rounded-lg p-2.5 outline-none text-[13px] text-foreground focus:border-primary"
                   >
@@ -294,7 +334,7 @@ function ExamSimulatorPageInner() {
                       <FileText className="w-4 h-4" />
                       <span className="text-[13px] font-bold">Previous Years' Papers (PYQ)</span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1 font-medium">Real historical questions scraped dynamically from academic servers.</p>
+                    <p className="text-[11px] text-muted-foreground mt-1 font-medium">Questions collected from public past-paper pages. If none are found for your exam and year, you get AI practice questions instead, and each one is marked.</p>
                     {sourceType === "pyq" && <Check className="absolute top-4 right-4 w-4 h-4 text-primary" />}
                   </button>
 

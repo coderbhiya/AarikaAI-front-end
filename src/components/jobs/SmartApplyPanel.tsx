@@ -226,7 +226,7 @@ export default function SmartApplyPanel({ open, onOpenChange, jobId, application
                   {ats?.score != null && (
                     <div className="text-center">
                       <p className={`text-xl font-bold ${ats.score >= 70 ? "text-emerald-600" : ats.score >= 50 ? "text-amber-600" : "text-red-500"}`}>{ats.score}%</p>
-                      <p className="text-[10px] font-semibold text-gray-500 uppercase">ATS match</p>
+                      <p className="text-[10px] font-semibold text-gray-500 uppercase" title="How many of this job's keywords are in your tailored resume. Different from the profile match in the job list.">Resume keywords</p>
                     </div>
                   )}
                   <button onClick={download} disabled={downloading} className="px-4 py-2 rounded-full bg-gray-900 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60">

@@ -1,12 +1,15 @@
 import React from "react";
-import { Briefcase, MapPin, DollarSign, ArrowUpRight, Mail, Phone, ExternalLink, Star } from "lucide-react";
+import { Briefcase, MapPin, Banknote, ArrowUpRight, Mail, Phone, ExternalLink, Star } from "lucide-react";
 
 export interface JobCardProps {
   title: string;
   company: string;
   location?: string;
-  salary?: string;
+  salary?: string | null;
   matchPercentage?: number;
+  matchReasons?: string[];
+  /** Set for AarikaAI's own jobs: opens the job page in this app. */
+  internalPath?: string;
   hrEmail?: string;
   contactNumber?: string;
   companyWebsite?: string;
@@ -20,7 +23,9 @@ const JobCard: React.FC<JobCardProps> = ({
   company,
   location,
   salary,
-  matchPercentage = 90,
+  matchPercentage,
+  matchReasons,
+  internalPath,
   hrEmail,
   contactNumber,
   companyWebsite,
@@ -28,7 +33,8 @@ const JobCard: React.FC<JobCardProps> = ({
   link,
   rating,
 }) => {
-  const targetUrl = applyLink || link || companyWebsite;
+  const ownJob = internalPath?.startsWith("/job/") ? internalPath : null;
+  const targetUrl = ownJob || applyLink || link || companyWebsite;
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 hover:shadow-xl transition-all duration-300 w-full group relative overflow-hidden">
@@ -50,7 +56,7 @@ const JobCard: React.FC<JobCardProps> = ({
           </div>
         </div>
 
-        {matchPercentage && (
+        {!!matchPercentage && (
           <div className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/60 dark:border-emerald-800 shrink-0">
             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tracking-tight">
               {matchPercentage}% Match
@@ -68,7 +74,7 @@ const JobCard: React.FC<JobCardProps> = ({
         )}
         {salary && (
           <div className="flex items-center gap-1.5 truncate">
-            <DollarSign size={14} className="text-emerald-500 shrink-0" />
+            <Banknote size={14} className="text-emerald-500 shrink-0" />
             <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{salary}</span>
           </div>
         )}
@@ -90,20 +96,23 @@ const JobCard: React.FC<JobCardProps> = ({
         )}
       </div>
 
+      {!!matchReasons?.length && (
+        <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{matchReasons.join(" · ")}</p>
+      )}
+
       <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         {targetUrl ? (
           <a
             href={targetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            {...(ownJob ? {} : { target: "_blank", rel: "noopener noreferrer" })}
             className="flex-1 py-2.5 px-4 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold tracking-tight transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"
           >
-            Direct Apply / View Opening
+            {ownJob ? "View job and apply" : "View opening"}
             <ArrowUpRight size={15} />
           </a>
         ) : (
           <div className="flex-1 py-2 px-3 text-center text-xs text-slate-400 font-medium italic">
-            Direct apply link available via HR contact above
+            No apply link found for this one
           </div>
         )}
 

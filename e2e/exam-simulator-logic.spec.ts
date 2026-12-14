@@ -2,6 +2,10 @@ import { test, expect } from "@playwright/test";
 import { mapCompanyPaper, isCompanyExam } from "../src/services/assessment/companyPaper";
 import { AssessmentGenerationQueue } from "../src/services/assessment/AssessmentGenerationQueue";
 import { AssessmentQuestionRepository, type AssessmentBlueprint, type Question } from "../src/services/assessment/AssessmentQuestionRepository";
+import { isMcqCorrect, isSameQuestion, resolveCorrectOption } from "../src/services/assessment/answerCheck";
+import { safeReturnPath, authPathFor } from "../src/lib/returnTo";
+import { phoneError } from "../src/lib/phone";
+import { toolsForUser } from "../src/lib/tools";
 import { gradeCodingAnswer, gradeCodingAnswers, type RunCodeFn } from "../src/services/assessment/codingGrade";
 
 // Plain logic tests (no browser, no backend): they run under the Playwright
@@ -166,5 +170,46 @@ test.describe("coding scores", () => {
     });
     expect(Object.keys(grades)).toEqual(["2", "5"]);
     expect(maxInFlight).toBe(1);
+  });
+});
+
+test.describe("answer checking", () => {
+  const q = { options: ["10", "100", "A train", "Boat"], correctAnswer: "100" };
+  test("compares whole options, not prefixes", () => {
+    expect(isMcqCorrect("100", q)).toBe(true);
+    expect(isMcqCorrect("10", q)).toBe(false);
+    // Option A isn't right just because the correct text starts with "a".
+    expect(isMcqCorrect("10", { ...q, correctAnswer: "A train" })).toBe(false);
+    expect(isMcqCorrect("10", { ...q, correctAnswer: "" })).toBe(false);
+  });
+  test("understands letter keys and labelled options", () => {
+    expect(resolveCorrectOption({ ...q, correctAnswer: "B" })).toBe("100");
+    expect(resolveCorrectOption({ ...q, correctAnswer: "(d)" })).toBe("Boat");
+    expect(resolveCorrectOption({ options: ["A) Paris", "B) Rome"], correctAnswer: "Rome" })).toBe("B) Rome");
+  });
+  test("spots reworded repeats but not new numbers", () => {
+    expect(isSameQuestion("The ratio of the ages of A and B is 4:5. After 5 years it becomes 5:6. Find A's age.", "Ratio of ages of A and B is 4:5. After 5 years, it will become 5:6. What is A's age?")).toBe(true);
+    expect(isSameQuestion("Next number: 2, 4, 8, 16", "Next number: 3, 9, 27, 81")).toBe(false);
+  });
+});
+
+test.describe("sign-up helpers", () => {
+  test("only job pages on this site are accepted as a return path", () => {
+    const job = "/job/detail/?id=12&source=public";
+    expect(safeReturnPath(job)).toBe(job);
+    for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", "/job//evil.com", "/job/../admin", "/admin", "javascript:alert(1)", "", null]) {
+      expect(safeReturnPath(bad)).toBeNull();
+    }
+    expect(authPathFor("/register", job)).toBe(`/register?next=${encodeURIComponent(job)}`);
+    expect(authPathFor("/login", "//evil.com")).toBe("/login");
+  });
+  test("phone numbers", () => {
+    for (const ok of ["9876543210", "+91 98765 43210", "09876543210", "919876543210", "+14155552671"]) expect(phoneError(ok)).toBeNull();
+    for (const bad of ["", "12345", "1234567890", "9999999999", "98765432101"]) expect(phoneError(bad)).not.toBeNull();
+  });
+  test("tool examples use the person's own role and city", () => {
+    const tools = toolsForUser({ UserProfile: { targetRole: "Accountant", location: "Indore, Madhya Pradesh" } });
+    expect(tools.find((t) => t.id === "live_job_scraper")?.samplePrompts[0]).toBe("Show me Accountant jobs in Indore.");
+    expect(JSON.stringify(toolsForUser({ UserProfile: { targetRole: "Get a job" } }))).not.toMatch(/Get a job|\{(role|city|skill)\}/);
   });
 });

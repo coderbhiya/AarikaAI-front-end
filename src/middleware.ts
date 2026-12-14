@@ -12,37 +12,22 @@ function redirectTo(request: NextRequest, path: string) {
   return NextResponse.redirect(new URL(path, base));
 }
 
+// Add new signed-in pages here. (Pages also check the session themselves.)
+const PROTECTED_PREFIXES = [
+  '/admin', '/agent', '/career-discovery', '/chat', '/dashboard', '/exam-calendar', '/exam-simulator',
+  '/internships', '/job', '/journey', '/learning', '/linkedin', '/mock-interview', '/notifications',
+  '/otp-verification', '/phone-verification', '/profile', '/resume-builder', '/skill-score',
+  '/subscription', '/tools', '/verification',
+];
+
 export function middleware(request: NextRequest) {
   // Read the authToken from the cookies
   const authToken = request.cookies.get('authToken')?.value;
   
-  const isPublicPage = 
-    request.nextUrl.pathname === '/' || 
-    request.nextUrl.pathname === '/login' || 
-    request.nextUrl.pathname === '/register' || 
-    request.nextUrl.pathname === '/forgot-password' ||
-    request.nextUrl.pathname === '/about' ||
-    request.nextUrl.pathname === '/privacy' ||
-    request.nextUrl.pathname === '/terms' ||
-    request.nextUrl.pathname === '/pricing' ||
-    request.nextUrl.pathname === '/contact' ||
-    request.nextUrl.pathname === '/refund-policy' ||
-    request.nextUrl.pathname === '/shipping-policy' ||
-    request.nextUrl.pathname.startsWith('/verified/') ||
-    request.nextUrl.pathname === '/updates-faq' ||
-    request.nextUrl.pathname === '/reviews' ||
-    request.nextUrl.pathname === '/jobs' ||
-    request.nextUrl.pathname === '/open-jobs' ||
-    request.nextUrl.pathname === '/community' ||
-    request.nextUrl.pathname === '/api-docs' ||
-    request.nextUrl.pathname === '/sitemap.xml' ||
-    request.nextUrl.pathname === '/robots.txt' ||
-    request.nextUrl.pathname.endsWith('.xml') ||
-    request.nextUrl.pathname.endsWith('.txt') ||
-    request.nextUrl.pathname.startsWith('/api') ||
-    request.nextUrl.pathname.startsWith('/_next') ||
-    request.nextUrl.pathname.startsWith('/opengraph-image') ||
-    request.nextUrl.pathname === '/favicon.ico';
+  const { pathname } = request.nextUrl;
+  // Only pages that need an account send visitors to the login page. Anything
+  // else is public, or doesn't exist and must show the 404 page.
+  const isProtectedPage = PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   // "/" is the public landing page; signed-in users skip it and go straight to the app.
   const isAuthOnlyPage = 
@@ -52,8 +37,10 @@ export function middleware(request: NextRequest) {
     request.nextUrl.pathname === '/forgot-password';
 
   // If there's no auth token and the user is trying to access a protected route
-  if (!authToken && !isPublicPage) {
-    return redirectTo(request, '/login');
+  if (!authToken && isProtectedPage) {
+    // A shared job link comes back to the job after signing in.
+    const next = pathname.startsWith('/job/') ? `?next=${encodeURIComponent(pathname + request.nextUrl.search)}` : '';
+    return redirectTo(request, `/login${next}`);
   }
 
   // If there IS an auth token and they are on login/register pages, redirect to chat

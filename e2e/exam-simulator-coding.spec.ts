@@ -127,7 +127,14 @@ test("Exam simulator: one paper per session, MCQs stay MCQs, coding answers are 
   await page.locator('textarea[placeholder^="Type your answer here"]:visible').fill("Situation: release day. Task: fix a bug. Action: I triaged and shipped a fix. Result: on time.");
 
   const submitReq = page.waitForRequest((r) => r.url().includes("/company-assessment/submit") && r.method() === "POST", { timeout: 60_000 });
-  await saveNext.click(); // last question → submit
+  // The last question asks before ending the test; "Keep going" goes back.
+  await saveNext.click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("You have answered every question.");
+  await confirm.getByRole("button", { name: "Keep going" }).click();
+  await expect(confirm).toHaveCount(0);
+  await saveNext.click();
+  await confirm.getByRole("button", { name: "Submit test" }).click();
 
   const body = (await submitReq).postDataJSON();
   expect(startCalls).toBe(1);

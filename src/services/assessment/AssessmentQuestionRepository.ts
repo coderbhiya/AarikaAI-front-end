@@ -13,6 +13,8 @@ export interface Question {
   type?: 'mcq' | 'short_answer' | 'long_answer' | 'coding'; // defaults to 'mcq' when absent
   maxMarks?: number; // defaults to 1 for mcq
   _id?: number | null; // DB question ID for analytics tracking
+  /** "pyq" only when the question came from a past-paper source; anything else is AI practice. */
+  sourceType?: string;
   // Coding questions (company papers from /company-assessment/start) only:
   // the question's own visible sample cases, plus its hidden cases sealed in
   // an opaque token. Both go to /company-assessment/run-code.

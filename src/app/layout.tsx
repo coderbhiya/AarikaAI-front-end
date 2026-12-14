@@ -15,6 +15,8 @@ const outfit = Outfit({
 });
 
 export const metadata = {
+  // Canonical and social links on every page are built from this.
+  metadataBase: new URL("https://aarikaai.in"),
   title: "AarikaAI",
   description: "AarikaAI platform",
   icons: {
